@@ -45,6 +45,17 @@ imported color palette and uses **Hack Nerd Font Mono at 13 pt**. Select
 the profile in Terminal → Settings → Profiles. The profile and font are
 stored locally by macOS.
 
+The repository also includes a Catppuccin Mocha profile for macOS Terminal.
+To use it, install the font and import the profile from the repository root.
+
+```bash
+brew install --cask font-hack-nerd-font
+open macos-terminal/catppuccin-mocha.terminal
+```
+
+In Terminal → Settings → Profiles, select **catppuccin-mocha** and set it
+as the default. The profile uses Hack Nerd Font at 13 pt. [Catppuccin for Terminal](https://github.com/catppuccin/Terminal.app)
+
 The tmux Dracula weather display uses Calgary and Celsius.
 
 ## Tools I frequently use
