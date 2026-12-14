@@ -4,21 +4,28 @@ This is dotfiles repo for configs and useful tools
 
 ## Installation
 ```bash
-#Install GNU stow
-sudo apt install stow # for Debian, Ubuntu Linux
-#or
-brew install stow #for MacOS
+# macOS
+brew install stow
 
-#get to your home directory
+# Debian or Ubuntu
+# sudo apt install stow
+
 cd ~
 git clone https://github.com/tempus-devops/dotfiles.git
 cd dotfiles
-#done!
-#to pick needed configuration do, for example:
 stow tmux
 ```
-## Tools I frequently use
-* Lazygit
-* Lazydocker
-* iTerm2
 
+## macOS Terminal
+
+The Terminal profile uses Hack Nerd Font Mono at 13 pt. Install the font
+before selecting it in Terminal → Settings → Profiles.
+
+Use `brew install ripgrep ffmpeg` to enable Telescope live grep and the
+Neovim French audio export.
+
+## Tools I frequently use
+
+- macOS Terminal
+- Lazygit
+- Lazydocker
