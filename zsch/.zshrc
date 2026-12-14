@@ -115,10 +115,13 @@ alias tf='terraform'
 alias python='python3'
 
 # Created by `pipx` on 2023-08-22 14:48:19
-export PATH="$PATH:/Users/andriipetrenko/.local/bin"
+export PATH="$PATH:$HOME/.local/bin"
 
-autoload -U +X bashcompinit && bashcompinit
-complete -o nospace -C /opt/homebrew/bin/terraform terraform
+if (( $+commands[terraform] )); then
+  autoload -Uz bashcompinit
+  bashcompinit
+  complete -o nospace -C "${commands[terraform]}" terraform
+fi
 
 if type brew &>/dev/null; then
   FPATH=$(brew --prefix)/share/zsh-completions:$FPATH
