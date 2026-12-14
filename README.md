@@ -3,26 +3,49 @@
 This is dotfiles repo for configs and useful tools
 
 ## Installation
+
+On macOS, install the command-line tools with Homebrew.
+
 ```bash
-# macOS
-brew install stow
+brew install tmux neovim stow ripgrep ffmpeg
+```
 
-# Debian or Ubuntu
-# sudo apt install stow
+Ripgrep enables Telescope live grep. FFmpeg encodes the M4A files for the
+Neovim French audio export, which also uses the macOS `say` command and the
+Thomas voice.
 
+If you use Terraform, install it from HashiCorp's Homebrew tap. Homebrew
+may require a current version of Apple's Command Line Tools for this
+installation. The zsh config registers Terraform completion when
+`terraform` is on your PATH.
+
+```bash
+brew install hashicorp/tap/terraform
+```
+
+On Debian or Ubuntu, install GNU Stow with `sudo apt install stow`.
+
+Clone the repo and preview linking the tmux config with Stow.
+
+```bash
 cd ~
 git clone https://github.com/tempus-devops/dotfiles.git
 cd dotfiles
+stow --simulate tmux
 stow tmux
 ```
 
+If Stow reports a conflict with an existing config, review that file
+before linking.
+
 ## macOS Terminal
 
-The Terminal profile uses Hack Nerd Font Mono at 13 pt. Install the font
-before selecting it in Terminal → Settings → Profiles.
+The local Terminal profile is named **iTerm2 Default**. It contains the
+imported color palette and uses **Hack Nerd Font Mono at 13 pt**. Select
+the profile in Terminal → Settings → Profiles. The profile and font are
+stored locally by macOS.
 
-Use `brew install ripgrep ffmpeg` to enable Telescope live grep and the
-Neovim French audio export.
+The tmux Dracula weather display uses Calgary and Celsius.
 
 ## Tools I frequently use
 
