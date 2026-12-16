@@ -103,60 +103,132 @@ local function fr_export(buf, rows)
 		return
 	end
 
-	local stem = vim.fn.fnamemodify(source, ":t:r")
-	local output_dir = vim.fs.dirname(source) .. "/" .. stem .. "-french-audio"
-	vim.fn.mkdir(output_dir, "p")
+	local album = vim.fn.input("Album name: ")
+	local album_dir = vim.trim(album:gsub("[/\\:%c]", "-"))
+	if album_dir == "" then
+		vim.notify("Export cancelled: album name is required", vim.log.levels.WARN)
+		return
+	end
+	if album_dir == "." or album_dir == ".." then
+		vim.notify("Export cancelled: choose an album name other than '.' or '..'", vim.log.levels.WARN)
+		return
+	end
 
+	local stem = vim.fn.fnamemodify(source, ":t:r")
+	local output_root = vim.fs.joinpath(vim.fs.dirname(source), stem .. "-french-audio")
+	local output_dir = vim.fs.joinpath(output_root, album_dir)
 	local tracks = {}
 	for _, row in ipairs(rows) do
 		local line = vim.api.nvim_buf_get_lines(buf, row, row + 1, false)[1]
 		local french = line and fr_from_line(line) or nil
 		if french then
-			table.insert(tracks, { row = row, text = french })
+			local filename = string.format("%03d-line-%d.m4a", #tracks + 1, row + 1)
+			table.insert(tracks, {
+				row = row,
+				text = french,
+				path = vim.fs.joinpath(output_dir, filename),
+			})
 		end
 	end
-
 	if #tracks == 0 then
-		vim.notify("No French sentences found in those Markdown table rows", vim.log.levels.WARN)
+		vim.notify("No French sentences found in selected Markdown table rows", vim.log.levels.WARN)
 		return
 	end
 
-	vim.notify(string.format("Exporting %d French M4A tracks…", #tracks))
+	for _, command in ipairs({ "say", "ffmpeg" }) do
+		if vim.fn.executable(command) ~= 1 then
+			vim.notify("Audio export requires " .. command .. " on PATH", vim.log.levels.ERROR)
+			return
+		end
+	end
+
+	for _, directory in ipairs({ output_root, output_dir }) do
+		local created, err, code = vim.uv.fs_mkdir(directory, 493) -- 0755
+		if not created then
+			local stat = code == "EEXIST" and vim.uv.fs_lstat(directory)
+			if not stat or stat.type ~= "directory" then
+				vim.notify("Cannot use audio export directory: " .. err, vim.log.levels.ERROR)
+				return
+			end
+		end
+	end
+
+	for _, track in ipairs(tracks) do
+		local stat, err, code = vim.uv.fs_lstat(track.path)
+		if stat then
+			vim.notify("Export cancelled: track already exists: " .. track.path, vim.log.levels.WARN)
+			return
+		end
+		if code ~= "ENOENT" then
+			vim.notify("Cannot check existing track: " .. err, vim.log.levels.ERROR)
+			return
+		end
+	end
+
+	local staging, err = vim.uv.fs_mkdtemp(vim.fs.joinpath(output_dir, ".french-audio-XXXXXX"))
+	if not staging then
+		vim.notify("Cannot create temporary audio directory: " .. err, vim.log.levels.ERROR)
+		return
+	end
+	local aiff = vim.fs.joinpath(staging, "speech.aiff")
+	local m4a = vim.fs.joinpath(staging, "track.m4a")
+
+	local function finish(message, level)
+		vim.fn.delete(staging, "rf")
+		vim.notify(message, level)
+	end
+
+	local function run_job(command, failure, on_success)
+		local started, err = pcall(vim.system, command, {}, vim.schedule_wrap(function(result)
+			if result.code == 0 then
+				on_success()
+			else
+				finish(failure, vim.log.levels.ERROR)
+			end
+		end))
+		if not started then
+			finish(failure .. ": " .. err, vim.log.levels.ERROR)
+		end
+	end
+
+	vim.notify(string.format("Exporting %d French M4A tracks to album '%s'…", #tracks, album))
+
 	local function export_next(index)
-		if index > #tracks then
-			vim.notify(string.format("Exported %d tracks to %s", #tracks, output_dir))
+		local track = tracks[index]
+		if not track then
+			finish(string.format("Exported %d tracks to %s", #tracks, output_dir))
 			return
 		end
 
-		local track = tracks[index]
-		local aiff = vim.fn.tempname() .. ".aiff"
-		local m4a = string.format("%s/%03d-line-%d.m4a", output_dir, index, track.row + 1)
-		vim.fn.jobstart({ "say", "-v", fr_voice, "-o", aiff, track.text }, {
-			on_exit = function(_, say_code)
-				vim.schedule(function()
-					if say_code ~= 0 then
-						vim.fn.delete(aiff)
-						vim.notify("Failed to synthesize line " .. (track.row + 1), vim.log.levels.ERROR)
-						return
-					end
-					-- vim.fn.jobstart({ "ffmpeg", "-y", "-loglevel", "error", "-i", aiff, "-af", "apad=pad_dur=1", "-codec:a", "pcm_s16le",     "-metadata", "artist=Andrii Petrenko", "-metadata", "album=French Shadowing", "-metadata", "title=" .. track.text, "-metadata", "track=" .. tostring(index), wav }, {
-                    vim.fn.jobstart({ "ffmpeg", "-y", "-loglevel", "error", "-i", aiff, "-af", "apad=pad_dur=1", "-c:a", "aac", "-b:a", "96k", "-metadata", "artist=Andrii Petrenko", "-metadata", "album=French Shadowing", "-metadata", "title=" .. track.text, "-metadata", "track=" .. tostring(index), m4a }, {
-						on_exit = function(_, ffmpeg_code)
-							vim.schedule(function()
-								vim.fn.delete(aiff)
-								if ffmpeg_code ~= 0 then
-									vim.notify("Failed to encode line " .. (track.row + 1), vim.log.levels.ERROR)
-									return
-								end
-								fr_highlight(buf, track.row)
-								export_next(index + 1)
-							end)
-						end,
-					})
-				end)
-			end,
-		})
+		local lineno = track.row + 1
+		run_job({ "say", "-v", fr_voice, "-o", aiff, track.text }, "Failed to synthesize line " .. lineno, function()
+			run_job({
+				"ffmpeg", "-n", "-nostdin", "-loglevel", "error", "-i", aiff,
+				"-af", "apad=pad_dur=1", "-c:a", "aac", "-b:a", "96k",
+				"-metadata", "artist=Andrii Petrenko",
+				"-metadata", "album=" .. album,
+				"-metadata", "title=" .. track.text,
+				"-metadata", "track=" .. tostring(index),
+				m4a,
+			}, "Failed to encode line " .. lineno, function()
+				-- Use an exclusive copy so a track created after the preflight is preserved.
+				local copied, copy_err, code = vim.uv.fs_copyfile(m4a, track.path, { excl = true })
+				if not copied then
+					local message = code == "EEXIST" and ("Track already exists: " .. track.path)
+						or ("Cannot save exported audio: " .. copy_err)
+					finish(message, vim.log.levels.ERROR)
+					return
+				end
+				vim.fn.delete(aiff)
+				vim.fn.delete(m4a)
+				if vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_buf_get_name(buf) == source then
+					fr_highlight(buf, track.row)
+				end
+				export_next(index + 1)
+			end)
+		end)
 	end
+
 	export_next(1)
 end
 
